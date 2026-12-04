@@ -1,0 +1,51 @@
+### IntelliJ IDEA ###
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### Eclipse ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Mac OS ###
+.DS_Store
+### IntelliJ module/project files ###
+.idea/
+*.iml
+
+### Build outputs ###
+analysis/java/out/
+analysis/c-msd/msd_analyzer
+*.o
+__pycache__/
+*.pyc
+*.swp
+
+### Simulation outputs (large) ###
+coord/
+side/
+*.lammpstrj
+*.restart*
+!in.restart
+log.lammps
+polymer.dat
+*.err
+*.out

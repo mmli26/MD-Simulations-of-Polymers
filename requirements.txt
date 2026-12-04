@@ -1,0 +1,2 @@
+numpy>=1.21
+matplotlib>=3.5  # only for results/plot_order_params.py

@@ -1,0 +1,77 @@
+# --- VARIABLES & INITIALIZATION ---
+#variable        data string ${data_file}
+units           lj
+atom_style      full
+log             log.lammps
+boundary        p p p
+
+# --- READ DATA & DEFINE POTENTIALS ---
+read_restart       prod.restart2
+
+# Define the WCA potential, but we will override it initially
+variable        rc equal 2.0^(1.0/6.0)
+pair_style      lj/cut ${rc}
+pair_coeff      * * 1.0 1.0 ${rc}
+
+# Bonded: FENE potential
+bond_style      fene
+bond_coeff      1 30.0 1.5 1.0 1.0
+
+# Angle: Harmonic potential with high stiffness
+angle_style     cosine
+angle_coeff     1 96.0
+
+neighbor        1.5 bin
+neigh_modify    delay 3 every 1 check yes
+
+# --- SETTINGS ---
+timestep        0.002
+thermo          50000
+thermo_style    custom step temp pe ke etotal press pxx pyy pzz lx ly lz density
+thermo_modify	flush yes
+
+# --- STAGE -2 ---
+#fix     1 all langevin 1.0 1.0 1.0 ${random}
+#fix     2 all nve/limit 0.1
+#variable        lfin equal (count(all)/8.0/0.8125)^(1.0/3.0)
+#fix     3 all deform 1 x final -${lfin} ${lfin} y final -${lfin} ${lfin} z final -${lfin} ${lfin} units box
+#timestep        0.01
+#run     100000
+#unfix   1
+#unfix   2
+#unfix 3
+#timestep        0.002
+
+# --- STAGE -1 ---
+#print "--- STAGE -1: Gentle thermalization with soft potential and nvt ---"
+#velocity        all create 0.5 ${random}
+#fix             1 all nvt temp 0.5 0.5 $(100.0*dt)
+#run             200000
+#unfix           1
+
+# --- STAGE 0 ---
+#print "--- STAGE 0: Energy Minimization with real potentials ---"
+#pair_style      lj/cut ${rc}
+#pair_coeff      * * 1.0 1.0 ${rc}
+#minimize 1.0e-4 1.0e-6 1000 10000
+
+# --- DUMPFILES ---
+shell mkdir coord side
+dump            1 all custom 250000 traj.lammpstrj id mol type x y z
+dump            2 all custom 250000 coord/dump.*.txt id mol type x y z xu yu zu
+dump_modify     2 pad 9 flush yes
+dump 3 all image 250000 side/side.*.ppm type type view 90 0 zoom 1.0
+dump_modify 3 backcolor white boxcolor black flush yes pad 9
+
+
+# --- STAGE 2 ---
+print "--- STAGE 2: Continue Main Equilibration (NVT) ---"
+#reset_timestep  0
+pair_style      lj/cut 1.12246
+pair_coeff      * * 1.0 1.0 1.12246
+fix             1 all nvt temp 0.5 0.5 $(100.0*dt)
+restart		50000 prod.restart3 prod.restart4
+run             90000000
+
+# --- END OF SIMULATION ---
+print "All done!"

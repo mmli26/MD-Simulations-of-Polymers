@@ -1,0 +1,59 @@
+# --- VARIABLES & INITIALIZATION ---
+#variable        data string ${data_file}
+units           lj
+#atom_style      full
+log             log.lammps
+boundary        p p p
+
+# --- READ DATA & DEFINE POTENTIALS ---
+clear
+read_restart      prod.restart2
+
+# Define the WCA potential, but we will override it initially
+variable        rc equal 2.0^(1.0/6.0)
+#pair_style      lj/cut ${rc}
+#pair_coeff      * * 1.0 1.0 ${rc}
+
+# Bonded: FENE potential
+#bond_style      fene
+#bond_coeff      1 30.0 1.5 1.0 1.0
+
+# Angle: Harmonic potential with high stiffness
+#angle_style     cosine
+#angle_coeff     1 96.0
+
+neighbor        1.5 bin
+neigh_modify    delay 3 every 1 check yes
+
+# --- SETTINGS ---
+#pair_modify	shift yes
+#comm_modify	vel yes
+timestep        0.002
+thermo_style    custom step temp epair etotal press cpu time tpcpu xhi yhi zhi
+thermo_modify	norm yes flush yes
+thermo 200000
+
+# --- DUMPFILES ---
+shell mkdir coord side
+dump            1 all custom 200000 traj.lammpstrj id mol type x y z
+dump            2 all custom 200000 coord/dump.*.txt id mol type x y z xu yu zu
+dump_modify     2 pad 9 flush yes
+dump 3 all image 200000 side/side.*.ppm type type view 90 0 zoom 1.0
+dump_modify 3 backcolor white boxcolor black flush yes pad 9
+
+# --- STAGE 1 ---
+print "--- STAGE 1: Main Equilibration (NVT) ---"
+variable T_lo    equal 0.5
+variable T_hi    equal 0.5
+variable Tdamp   equal ${rc}
+variable seed    equal 6227
+
+pair_style hybrid/overlay lj/cut ${rc} dpd/tstat ${T_lo} ${T_hi} ${Tdamp} 6227
+pair_coeff      * * lj/cut 1.0 1.0 ${rc}
+pair_coeff      * * dpd/tstat 1.0
+fix             1 all nve/limit 0.1
+restart		50000 prod.restart1 prod.restart2
+run		40000000
+
+# --- END OF SIMULATION ---
+print "All done!"

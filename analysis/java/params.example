@@ -1,0 +1,6 @@
+NN 8
+directory ./coord/
+initStep 0
+endStep 10000000
+analysis QTENSOR
+RUN

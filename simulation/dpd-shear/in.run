@@ -1,0 +1,96 @@
+# --- VARIABLES & INITIALIZATION ---
+variable        data string ${data_file}
+units           lj
+atom_style      full
+log             log.lammps
+boundary        p p p
+
+# --- READ DATA & DEFINE POTENTIALS ---
+read_data       ${data}
+
+# Define the WCA potential, but we will override it initially
+variable        rc equal 2.0^(1.0/6.0)
+pair_style      lj/cut ${rc}
+pair_coeff      * * 1.0 1.0 ${rc}
+
+# Bonded: FENE potential
+bond_style      fene
+bond_coeff      1 30.0 1.5 1.0 1.0
+
+# Angle: Cosine potential
+angle_style     cosine
+angle_coeff     1 96.0
+
+neighbor        1.5 bin
+neigh_modify    delay 3 every 1 check yes
+
+# --- SETTINGS ---
+pair_modify     shift yes
+comm_modify     vel yes
+timestep        0.002
+thermo_style    custom step temp epair etotal press pxy pxz pyz cpu time tpcpu xhi yhi zhi
+thermo_modify   norm yes flush yes
+thermo          50000
+
+# --- STAGE -2: Initial Box Relaxation ---
+fix             1 all langevin 1.0 1.0 1.0 ${random}
+fix             2 all nve/limit 0.1
+variable        lfin equal (count(all)/8.0/0.8125)^(1.0/3.0)
+fix             3 all deform 1 x final -${lfin} ${lfin} y final -${lfin} ${lfin} z final -${lfin} ${lfin} units box
+timestep        0.01
+run             100000
+unfix           1
+unfix           2
+unfix           3
+timestep        0.002
+
+# --- STAGE -1: Gentle thermalization ---
+print "--- STAGE -1: Gentle thermalization with soft potential and nvt ---"
+velocity        all create 0.5 ${random}
+fix             1 all nve/limit 0.1
+run             200000
+unfix           1
+
+# --- STAGE 0: Energy Minimization ---
+print "--- STAGE 0: Energy Minimization with real potentials ---"
+variable        T_target equal 0.5
+variable        randomSeed equal 28645
+pair_style      hybrid/overlay lj/cut ${rc} dpd/tstat ${T_target} ${T_target} ${rc} ${randomSeed}
+pair_coeff      * * lj/cut 1.0 1.0 ${rc}
+pair_coeff      * * dpd/tstat 1.0
+minimize        1.0e-4 1.0e-6 1000 10000
+
+change_box      all triclinic
+
+# --- DUMPFILES ---
+shell           mkdir coord side
+dump            1 all custom 50000 traj.lammpstrj id mol type x y z
+dump            2 all custom 50000 coord/dump.*.txt id mol type x y z xu yu zu
+dump_modify     2 pad 9 flush yes
+dump            3 all image 50000 side/side.*.ppm type type view 90 0 zoom 1.0
+dump_modify     3 backcolor white boxcolor black flush yes pad 9
+
+# --- STAGE 1: Main Equilibration (NVT) under Shear ---
+print "--- STAGE 1: Main Equilibration (NVT) under Shear ---"
+reset_timestep  0
+
+variable        shear_rate equal 0.001
+
+variable        T_lo    equal 0.5
+variable        T_hi    equal ${T_target}
+variable        Tdamp   equal ${rc}
+variable        seed    equal ${random}
+
+pair_style      hybrid/overlay lj/cut ${rc} dpd/tstat ${T_lo} ${T_hi} ${Tdamp} ${seed}
+pair_coeff      * * lj/cut 1.0 1.0 ${rc}
+pair_coeff      * * dpd/tstat 1.0
+
+fix             1 all nve
+fix             2 all deform 1 xy erate ${shear_rate} remap v units box
+
+restart         5000000 prod.restart1 prod.restart2
+run             10000000
+
+# --- END OF SIMULATION ---
+print "All done!"
+
